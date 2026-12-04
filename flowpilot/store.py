@@ -1,0 +1,77 @@
+import json
+import sqlite3
+import time
+from contextlib import contextmanager
+from uuid import uuid4
+
+
+class Store:
+    def __init__(self, path: str):
+        self.path = path
+        with self.connection() as db:
+            db.execute('''CREATE TABLE IF NOT EXISTS jobs (
+                id TEXT PRIMARY KEY, key TEXT UNIQUE NOT NULL, body TEXT NOT NULL,
+                status TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
+                available_at REAL NOT NULL, lease_until REAL,
+                result TEXT, error TEXT
+            )''')
+
+    @contextmanager
+    def connection(self):
+        db = sqlite3.connect(self.path, timeout=10)
+        db.row_factory = sqlite3.Row
+        try:
+            with db:
+                yield db
+        finally:
+            db.close()
+
+    @staticmethod
+    def decode(row):
+        if row is None:
+            return None
+        job = dict(row)
+        job['body'] = json.loads(job['body'])
+        job['result'] = json.loads(job['result']) if job['result'] else None
+        return job
+
+    def submit(self, key, body):
+        encoded = json.dumps(body, sort_keys=True, ensure_ascii=False)
+        with self.connection() as db:
+            db.execute('BEGIN IMMEDIATE')
+            row = db.execute('SELECT * FROM jobs WHERE key = ?', (key,)).fetchone()
+            if row:
+                if row['body'] != encoded:
+                    raise ValueError('Idempotency key already used for a different request')
+                return self.decode(row)
+            job_id = str(uuid4())
+            db.execute('INSERT INTO jobs (id, key, body, status, available_at) VALUES (?, ?, ?, ?, ?)',
+                       (job_id, key, encoded, 'queued', time.time()))
+            return self.decode(db.execute('SELECT * FROM jobs WHERE id = ?', (job_id,)).fetchone())
+
+    def get(self, job_id):
+        with self.connection() as db:
+            return self.decode(db.execute('SELECT * FROM jobs WHERE id = ?', (job_id,)).fetchone())
+
+    def claim(self):
+        now = time.time()
+        # Serialize the claim, not the external API request.
+        with self.connection() as db:
+            db.execute('BEGIN IMMEDIATE')
+            db.execute("UPDATE jobs SET status='failed', error='Worker lease expired', lease_until=NULL WHERE status='running' AND lease_until <= ? AND attempts >= 3", (now,))
+            row = db.execute("""SELECT id FROM jobs WHERE attempts < 3 AND
+                ((status='queued' AND available_at <= ?) OR
+                 (status='running' AND lease_until <= ?)) ORDER BY available_at, id LIMIT 1""", (now, now)).fetchone()
+            if row is None:
+                return None
+            db.execute("UPDATE jobs SET status='running', attempts=attempts+1, lease_until=?, error=NULL WHERE id=?", (now + 90, row['id']))
+            return self.decode(db.execute('SELECT * FROM jobs WHERE id=?', (row['id'],)).fetchone())
+
+    def finish(self, job, result=None, error=None):
+        status = 'succeeded' if error is None else ('failed' if job['attempts'] >= 3 else 'queued')
+        delay = 2 ** job['attempts'] if status == 'queued' else 0
+        with self.connection() as db:
+            # A worker with an expired claim must not overwrite a newer attempt.
+            db.execute("""UPDATE jobs SET status=?, result=?, error=?, available_at=?, lease_until=NULL
+                WHERE id=? AND status='running' AND attempts=?""",
+                (status, json.dumps(result) if error is None else None, error, time.time()+delay, job['id'], job['attempts']))
