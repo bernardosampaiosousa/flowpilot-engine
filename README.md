@@ -27,6 +27,12 @@ Copy the returned `id` into `GET /jobs/{id}`. Poll until the status is `succeede
 
 To run without Docker, install `requirements-dev.txt`, then start `uvicorn flowpilot.api:create_app --factory` and `python -m flowpilot.worker` in separate terminals from this directory.
 
+## Operations dashboard
+
+Open http://localhost:8000/dashboard to see queue counts and the latest submitted jobs. Filter by status or refresh manually; the page also polls every five seconds. Counts represent all jobs, not just the selected filter. The panel never returns ticket bodies, summaries, or raw provider errors. If shared-key authentication is configured, enter your key in the page; it is kept only in memory until the page is closed or reloaded.
+
+The dashboard uses the protected `GET /v1/overview` endpoint, which accepts an optional status and a limit of 1–100. It is deliberately read-only, and requires no external frontend dependencies.
+
 ## Design choices
 
 - Idempotency keys prevent accidental duplicate job submission; conflicting requests return HTTP 409.
@@ -47,4 +53,4 @@ Tests cover the job lifecycle, duplicate submission, concurrent claims, retry li
 
 ## Current limits
 
-This is a local prototype, not a multi-tenant production service. There is optional shared-key authentication, but no per-user authorization, dashboard, external tool calling or document processing yet. Before deploying publicly, require authentication, add tenant isolation, TLS, rate limits, retention controls and observability. PostgreSQL is a possible next step when concurrent write throughput becomes a concern.
+This is a local prototype, not a multi-tenant production service. There is optional shared-key authentication, but no per-user authorization, external tool calling or document processing yet. Before deploying publicly, require authentication, add tenant isolation, TLS, rate limits, retention controls and observability. PostgreSQL is a possible next step when concurrent write throughput becomes a concern.

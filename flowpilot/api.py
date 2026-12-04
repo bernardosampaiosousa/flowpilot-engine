@@ -1,8 +1,12 @@
 import os
 import secrets
 import sqlite3
+from pathlib import Path
+from typing import Literal
 
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Response
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
 from flowpilot.store import Store
@@ -20,7 +24,7 @@ class Ticket(BaseModel):
 
 
 def create_app(store: Store | None = None):
-    app = FastAPI(title='FlowPilot', version='0.2.0')
+    app = FastAPI(title='FlowPilot', version='0.3.0')
     db = store or Store(os.getenv('DATABASE_PATH', 'flowpilot.db'))
     api_key = os.getenv('FLOWPILOT_API_KEY', '')
     if api_key and len(api_key) < 32:
@@ -63,5 +67,26 @@ def create_app(store: Store | None = None):
         if job is None:
             raise HTTPException(status_code=404, detail='Job not found')
         return public(job)
+
+    assets = Path(__file__).resolve().parent / 'dashboard'
+    app.mount('/dashboard/assets', StaticFiles(directory=assets), name='dashboard-assets')
+
+    @app.get('/dashboard', include_in_schema=False)
+    def dashboard():
+        return FileResponse(assets / 'index.html', headers={
+            'Cache-Control': 'no-store',
+            'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+            'X-Content-Type-Options': 'nosniff',
+            'Referrer-Policy': 'no-referrer',
+        })
+
+    @app.get('/v1/overview', dependencies=[Depends(authorize)])
+    def overview(
+        response: Response,
+        status: Literal['queued', 'running', 'succeeded', 'failed'] | None = None,
+        limit: int = Query(default=25, ge=1, le=100),
+    ):
+        response.headers['Cache-Control'] = 'no-store'
+        return db.overview(status, limit)
 
     return app

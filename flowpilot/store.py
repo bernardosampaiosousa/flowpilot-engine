@@ -53,6 +53,32 @@ class Store:
         with self.connection() as db:
             return self.decode(db.execute('SELECT * FROM jobs WHERE id = ?', (job_id,)).fetchone())
 
+    def overview(self, status: str | None = None, limit: int = 25):
+        # Counts and rows share a read snapshot while the worker updates jobs.
+        with self.connection() as db:
+            db.execute('BEGIN')
+            counts = dict.fromkeys(('queued', 'running', 'succeeded', 'failed'), 0)
+            for row in db.execute('SELECT status, COUNT(*) AS total FROM jobs GROUP BY status'):
+                counts[row['status']] = row['total']
+            query = 'SELECT id, status, attempts, result FROM jobs'
+            params = []
+            if status is not None:
+                query += ' WHERE status = ?'
+                params.append(status)
+            # rowid tracks insertion order for this local SQLite prototype.
+            rows = db.execute(query + ' ORDER BY rowid DESC LIMIT ?', [*params, limit])
+            jobs = []
+            for row in rows:
+                result = json.loads(row['result']) if row['result'] else {}
+                jobs.append({
+                    'id': row['id'],
+                    'status': row['status'],
+                    'attempts': row['attempts'],
+                    'queue': result.get('queue'),
+                    'mode': result.get('mode'),
+                })
+            return {'counts': counts, 'total': sum(counts.values()), 'jobs': jobs}
+
     def claim(self):
         now = time.time()
         # Serialize the claim, not the external API request.

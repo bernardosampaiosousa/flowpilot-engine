@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FlowPilot | Operations</title>
+  <link rel="stylesheet" href="/dashboard/assets/style.css">
+  <script src="/dashboard/assets/app.js" defer></script>
+</head>
+<body>
+  <header><div class="shell brand"><strong>FlowPilot</strong><span>Operations / Queue</span><a href="/docs">API reference</a></div></header>
+  <main class="shell">
+    <div class="heading"><div><h1>Workflow operations</h1><p>Monitor submitted jobs and their current execution state.</p></div><button id="refresh" type="button">Refresh</button></div>
+    <div class="access"><label for="key">API key <span>(if configured)</span></label><input id="key" type="password" autocomplete="off" spellcheck="false"><button id="connect" type="button">Apply key</button></div>
+    <p id="notice" role="status" aria-live="polite">Loading queue…</p>
+    <section class="metrics" aria-label="Queue statistics">
+      <article><h2>Total jobs</h2><strong id="total">—</strong></article>
+      <article><h2>Queued</h2><strong id="queued">—</strong></article>
+      <article><h2>Running</h2><strong id="running">—</strong></article>
+      <article><h2>Succeeded</h2><strong id="succeeded">—</strong></article>
+      <article><h2>Failed</h2><strong id="failed">—</strong></article>
+    </section>
+    <section class="panel">
+      <div class="panel-head"><div><h2>Recent jobs</h2><p>Latest 25 submissions matching the filter.</p></div><div><label for="filter">Status</label> <select id="filter"><option value="">All statuses</option><option>queued</option><option>running</option><option>succeeded</option><option>failed</option></select></div></div>
+      <div class="table-wrap"><table><thead><tr><th>Job ID</th><th>Status</th><th>Attempts</th><th>Destination</th><th>Mode</th></tr></thead><tbody id="jobs"></tbody></table></div>
+      <p id="empty" hidden>No matching jobs.</p>
+    </section>
+    <footer>Local operations console · Refreshes every 5 seconds · Read-only</footer>
+  </main>
+</body>
+</html>

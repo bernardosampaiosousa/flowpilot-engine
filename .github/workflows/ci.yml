@@ -43,6 +43,12 @@ jobs:
               result = request("/jobs/" + job["id"])
               if result["status"] == "succeeded":
                   assert result["result"]["queue"] == "finance"
+                  overview = request("/v1/overview")
+                  assert overview["counts"]["succeeded"] >= 1
+                  assert any(item["id"] == job["id"] for item in overview["jobs"])
+                  for route in ("/dashboard", "/dashboard/assets/app.js", "/dashboard/assets/style.css"):
+                      with urlopen("http://localhost:8000" + route, timeout=2) as asset:
+                          assert asset.status == 200
                   break
               time.sleep(1)
           else:
