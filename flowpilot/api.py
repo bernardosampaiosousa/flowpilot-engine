@@ -74,7 +74,7 @@ def create_app(store: Store | None = None):
     assets = Path(__file__).resolve().parent / 'dashboard'
     app.mount('/dashboard/assets', StaticFiles(directory=assets), name='dashboard-assets')
 
-    # Load the dashboard shell without a key; its data endpoint requires authorization.
+    # The dashboard shell is public; its data endpoint uses the configured shared key.
     @app.get('/dashboard', include_in_schema=False)
     def dashboard():
         return FileResponse(assets / 'index.html', headers={
