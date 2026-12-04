@@ -30,12 +30,14 @@ def create_app(store: Store | None = None):
     if api_key and len(api_key) < 32:
         raise ValueError('FLOWPILOT_API_KEY must contain at least 32 characters')
 
+    # Compare the shared key without leaking matching prefixes through timing.
     def authorize(x_api_key: str | None = Header(default=None)):
         if api_key and not secrets.compare_digest(
             (x_api_key or '').encode('utf-8'), api_key.encode('utf-8')
         ):
             raise HTTPException(status_code=401, detail='Invalid or missing API key')
 
+    # Keep the original ticket and internal queue metadata out of job responses.
     def public(job):
         return {key: job[key] for key in ('id', 'status', 'attempts', 'result', 'error')}
 
@@ -43,6 +45,7 @@ def create_app(store: Store | None = None):
     def health():
         return {'status': 'ok'}
 
+    # Readiness checks SQLite; liveness only checks the HTTP process.
     @app.get('/ready')
     def ready():
         try:
@@ -71,6 +74,7 @@ def create_app(store: Store | None = None):
     assets = Path(__file__).resolve().parent / 'dashboard'
     app.mount('/dashboard/assets', StaticFiles(directory=assets), name='dashboard-assets')
 
+    # Load the dashboard shell without a key; its data endpoint requires authorization.
     @app.get('/dashboard', include_in_schema=False)
     def dashboard():
         return FileResponse(assets / 'index.html', headers={
