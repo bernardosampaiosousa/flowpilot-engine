@@ -12,3 +12,43 @@ jobs:
           python-version: '3.12'
       - run: pip install -r requirements-dev.txt
       - run: python -m pytest -q
+  docker-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up --build -d
+      - name: Check API readiness and worker
+        run: |
+          python - <<'PY'
+          import json
+          import time
+          from urllib.request import Request, urlopen
+
+          def request(path, body=None):
+              headers = {"Content-Type": "application/json", "Idempotency-Key": "ci-ticket"}
+              req = Request("http://localhost:8000" + path, data=body, headers=headers)
+              with urlopen(req, timeout=2) as res:
+                  return json.load(res)
+
+          for _ in range(30):
+              try:
+                  if request("/ready")["status"] == "ready":
+                      break
+              except OSError:
+                  time.sleep(1)
+          else:
+              raise SystemExit("API not ready")
+          job = request("/jobs", b'{"text":"refund please"}')
+          for _ in range(30):
+              result = request("/jobs/" + job["id"])
+              if result["status"] == "succeeded":
+                  assert result["result"]["queue"] == "finance"
+                  break
+              time.sleep(1)
+          else:
+              raise SystemExit("Worker did not finish")
+          PY
+      - if: always()
+        run: docker compose logs
+      - if: always()
+        run: docker compose down -v

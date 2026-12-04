@@ -6,6 +6,10 @@ The API puts tickets in a SQLite queue. A separate worker claims jobs, classifie
 
 ## Run locally
 
+The API listens on localhost in Compose. For optional single-user authentication, set `FLOWPILOT_API_KEY` to a random secret of at least 32 characters and send it as the `X-API-Key` header on job requests. Without it, the API is an unauthenticated local demo. This is not tenant isolation or a public deployment configuration.
+
+`GET /health` checks process liveness; `GET /ready` checks database access.
+
 ```bash
 docker compose up --build
 ```
@@ -43,4 +47,4 @@ Tests cover the job lifecycle, duplicate submission, concurrent claims, retry li
 
 ## Current limits
 
-This is a local prototype, not a multi-tenant production service. There is no authentication, dashboard, external tool calling or document processing yet. Before deploying publicly, add authentication, tenant isolation, retention controls and observability. PostgreSQL is a possible next step when concurrent write throughput becomes a concern.
+This is a local prototype, not a multi-tenant production service. There is optional shared-key authentication, but no per-user authorization, dashboard, external tool calling or document processing yet. Before deploying publicly, require authentication, add tenant isolation, TLS, rate limits, retention controls and observability. PostgreSQL is a possible next step when concurrent write throughput becomes a concern.
