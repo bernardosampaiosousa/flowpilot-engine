@@ -16,6 +16,33 @@ class Store:
                 result TEXT, error TEXT
             )''')
 
+            db.execute('''CREATE TABLE IF NOT EXISTS llm_usage (
+                job_id TEXT NOT NULL, attempt INTEGER NOT NULL, model TEXT NOT NULL,
+                input_tokens INTEGER, output_tokens INTEGER, estimated_cost_nanos INTEGER,
+                PRIMARY KEY (job_id, attempt)
+            )''')
+
+    def record_usage(self, job, model, input_tokens, output_tokens, cost):
+        # Each attempt owns its usage record, even when a newer worker owns the job.
+        with self.connection() as db:
+            db.execute('''INSERT INTO llm_usage
+                (job_id, attempt, model, input_tokens, output_tokens, estimated_cost_nanos)
+                VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(job_id, attempt) DO UPDATE SET
+                input_tokens=excluded.input_tokens, output_tokens=excluded.output_tokens,
+                estimated_cost_nanos=excluded.estimated_cost_nanos''',
+                (job['id'], job['attempts'], model, input_tokens, output_tokens, cost))
+
+    def usage_summary(self):
+        with self.connection() as db:
+            return dict(db.execute('''SELECT COUNT(*) AS attempts,
+                COUNT(CASE WHEN input_tokens IS NOT NULL AND output_tokens IS NOT NULL
+                           THEN 1 END) AS attempts_with_tokens,
+                COUNT(estimated_cost_nanos) AS attempts_with_cost,
+                SUM(input_tokens) AS input_tokens, SUM(output_tokens) AS output_tokens,
+                SUM(estimated_cost_nanos) AS estimated_cost_nanos
+                FROM llm_usage''').fetchone())
+
     @contextmanager
     def connection(self):
         db = sqlite3.connect(self.path, timeout=10)
