@@ -42,6 +42,14 @@ The dashboard uses the protected `GET /v1/overview` endpoint, which accepts an o
 
 Set `LLM_API_KEY` and `LLM_MODEL` in your local environment (or a private `.env` used by Compose) to enable model classification. The optional `LLM_BASE_URL` defaults to the OpenAI API. Never commit keys. The provider receives the ticket text, so use synthetic data for testing. The model integration has not been verified against a live provider yet.
 
+## Model usage
+
+The worker records each attempted model call by job ID and attempt number in SQLite. The protected `GET /v1/usage` endpoint returns lifetime totals for recorded attempts, reported input/output tokens and estimated cost. Local rule-based jobs do not create model usage records.
+
+Set `LLM_INPUT_USD_PER_MILLION` and `LLM_OUTPUT_USD_PER_MILLION` to the rates for your configured model, in USD per million tokens. Both are optional; without both rates, cost is unknown. Compose passes these variables to the worker. Costs are stored as integer nanodollars (divide by 1,000,000,000 for USD). For example, with illustrative rates of 0.50 and 2.00, a response using 100 input and 20 output tokens costs an estimated USD 0.00009.
+
+A retry is a separate attempt. Failed classifications can still report usage, so the worker saves it before validating the model's output. Unknown usage stays null, not zero. Totals sum only known values; the counts indicate coverage. A timeout, crash, or persistence failure can leave the actual provider charge unknown. Estimates do not account for cache discounts, extra charges or billing adjustments and are not a spending cap or invoice. Existing jobs are not backfilled.
+
 ## Tests
 
 ```bash

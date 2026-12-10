@@ -93,4 +93,9 @@ def create_app(store: Store | None = None):
         response.headers['Cache-Control'] = 'no-store'
         return db.overview(status, limit)
 
+    @app.get('/v1/usage', dependencies=[Depends(authorize)])
+    def usage(response: Response):
+        response.headers['Cache-Control'] = 'no-store'
+        return db.usage_summary()
+
     return app
