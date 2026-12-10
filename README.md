@@ -2,7 +2,7 @@
 
 A small workflow engine for routing customer support tickets. I wanted to separate the HTTP request from the actual work so an unavailable model provider would not immediately lose a submitted ticket.
 
-The API puts tickets in a SQLite queue. A separate worker claims jobs, classifies the text, and routes the result to a predefined team. Routing is a recorded decision, not an external message or ticketing integration. An optional OpenAI-compatible model can classify tickets; the default uses simple rules so the example runs without API credits.
+The API puts tickets in a SQLite queue. A separate worker claims jobs, classifies the text, and routes the result to a predefined team. Routing is a recorded decision, not an external message or ticketing integration. An optional OpenAI, Gemini, or Claude model can classify tickets; the default uses simple rules so the example runs without API credits.
 
 ## Run locally
 
@@ -40,7 +40,22 @@ The dashboard uses the protected `GET /v1/overview` endpoint, which accepts an o
 - A 90-second lease lets another worker recover an abandoned job. Attempts are bounded to three with exponential retry delays. The delivery semantics are at least once, not exactly once.
 - Model output is validated before a fixed mapping selects the destination queue. The model cannot execute arbitrary tools.
 
-Set `LLM_API_KEY` and `LLM_MODEL` in your local environment (or a private `.env` used by Compose) to enable model classification. The optional `LLM_BASE_URL` defaults to the OpenAI API. Never commit keys. The provider receives the ticket text, so use synthetic data for testing. The model integration has not been verified against a live provider yet.
+## Model providers
+
+Set these variables in a private local environment (or an untracked `.env` for Compose) and restart the worker. Choose one provider at a time.
+
+| LLM_PROVIDER | API |
+| --- | --- |
+| `rules` | Local classification; no network request |
+| `openai` (default) | OpenAI Chat Completions; optional `LLM_BASE_URL` for a trusted compatible service |
+| `gemini` | [Gemini Developer API, OpenAI-compatible endpoint](https://ai.google.dev/gemini-api/docs/openai) |
+| `claude` | [Anthropic Messages API](https://platform.claude.com/docs/en/api/messages/create) |
+
+Set `LLM_API_KEY` to a key issued by the selected provider and `LLM_MODEL` to an available model ID. With the default provider and no key, the original rules demo still works. Explicit Gemini or Claude configuration requires both values. Leave `LLM_BASE_URL` unset for Gemini and Claude to prevent accidental routing to another host. A custom OpenAI-compatible URL is trusted configuration and receives the key and ticket.
+
+All adapters validate the same classification schema; routing remains deterministic. No automatic cross-provider fallback is performed, so a failed call does not silently send ticket text to another company or incur a second provider's charge. The usage table records new model labels as `provider:model`; older labels are unchanged. Claude cached input counts are included in the total at the configured flat rate, not at cache-specific prices.
+
+Never commit keys. Use synthetic tickets and check provider pricing before enabling a live API. Provider tests mock HTTP responses; live credentials and model-specific compatibility have not been verified.
 
 ## Model usage
 
