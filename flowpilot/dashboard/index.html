@@ -20,6 +20,16 @@
       <article><h2>Succeeded</h2><strong id="succeeded">—</strong></article>
       <article><h2>Failed</h2><strong id="failed">—</strong></article>
     </section>
+    <section class="panel usage-panel" aria-labelledby="usage-title">
+      <div class="panel-head"><div><h2 id="usage-title">Model usage</h2><p>Lifetime recorded attempts, independent of the job filter.</p></div></div>
+      <div class="metrics usage-metrics">
+        <article><h2>Model attempts</h2><strong id="usage-attempts">—</strong></article>
+        <article><h2>Input tokens</h2><strong id="usage-input">—</strong></article>
+        <article><h2>Output tokens</h2><strong id="usage-output">—</strong></article>
+        <article><h2>Estimated cost (USD)</h2><strong id="usage-cost">—</strong></article>
+      </div>
+      <p id="usage-coverage" class="usage-note">Usage not loaded.</p>
+    </section>
     <section class="panel">
       <div class="panel-head"><div><h2>Recent jobs</h2><p>Latest 25 submissions matching the filter.</p></div><div><label for="filter">Status</label> <select id="filter"><option value="">All statuses</option><option>queued</option><option>running</option><option>succeeded</option><option>failed</option></select></div></div>
       <div class="table-wrap"><table><thead><tr><th>Job ID</th><th>Status</th><th>Attempts</th><th>Destination</th><th>Mode</th></tr></thead><tbody id="jobs"></tbody></table></div>

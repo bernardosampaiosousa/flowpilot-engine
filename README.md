@@ -31,7 +31,7 @@ To run without Docker, install `requirements-dev.txt`, then start `uvicorn flowp
 
 Open http://localhost:8000/dashboard to see queue counts and the latest submitted jobs. Filter by status or refresh manually; the page also polls every five seconds. Counts represent all jobs, not just the selected filter. The panel never returns ticket bodies, summaries, or raw provider errors. If shared-key authentication is configured, enter your key in the page; it is kept only in memory until the page is closed or reloaded.
 
-The dashboard uses the protected `GET /v1/overview` endpoint, which accepts an optional status and a limit of 1–100. It is deliberately read-only, and requires no external frontend dependencies.
+The dashboard uses the protected `GET /v1/overview` endpoint, which accepts an optional status and a limit of 1–100, and `GET /v1/usage` for lifetime model usage. It displays recorded attempts, known input/output token totals, estimated USD cost and coverage counts. The status filter affects jobs only. Unknown totals are shown as a dash rather than zero; the estimate is not a provider invoice. Both views are read-only and require no external frontend dependencies.
 
 ## Design choices
 

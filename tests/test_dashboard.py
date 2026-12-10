@@ -49,3 +49,24 @@ def test_dashboard_assets_and_auth(tmp_path, monkeypatch):
     response = client.get('/v1/overview', headers={'X-API-Key': key})
     assert response.status_code == 200
     assert response.json()['total'] == 0
+
+
+def test_usage_dashboard_values(tmp_path, monkeypatch):
+    monkeypatch.setenv('FLOWPILOT_API_KEY', 'x' * 32)
+    store = Store(str(tmp_path / 'queue.db'))
+    job = store.submit('first', {'text': 'private ticket'})
+    claimed = store.claim()
+    store.record_usage(claimed, 'openai:test', 120, 40, 100000)
+    client = TestClient(create_app(store))
+    page = client.get('/dashboard')
+    for field in ('attempts', 'input', 'output', 'cost', 'coverage'):
+        assert f'id="usage-{field}"' in page.text
+    headers = {'X-API-Key': 'x' * 32}
+    assert client.get('/v1/usage').status_code == 401
+    response = client.get('/v1/usage', headers=headers)
+    assert response.json() == {
+        'attempts': 1, 'attempts_with_tokens': 1, 'attempts_with_cost': 1,
+        'input_tokens': 120, 'output_tokens': 40, 'estimated_cost_nanos': 100000,
+    }
+    assert 'private ticket' not in response.text
+    assert job['id'] not in response.text
