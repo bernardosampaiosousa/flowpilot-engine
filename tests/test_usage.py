@@ -9,6 +9,8 @@ from flowpilot.worker import process_one
 
 
 def configure(monkeypatch):
+    monkeypatch.setenv('LLM_PROVIDER', 'openai')
+    monkeypatch.delenv('LLM_BASE_URL', raising=False)
     monkeypatch.setenv('LLM_API_KEY', 'test-key')
     monkeypatch.setenv('LLM_MODEL', 'test-model')
     monkeypatch.setenv('LLM_INPUT_USD_PER_MILLION', '0.50')
@@ -64,6 +66,7 @@ def test_missing_usage_and_transport_error(tmp_path, monkeypatch):
 
 
 def test_local_rules_do_not_record_model_calls(tmp_path, monkeypatch):
+    monkeypatch.setenv('LLM_PROVIDER', 'rules')
     monkeypatch.delenv('LLM_API_KEY', raising=False)
     store = Store(str(tmp_path / 'test.db'))
     store.submit('ticket', {'text': 'hello'})
