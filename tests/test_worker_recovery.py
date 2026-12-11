@@ -52,10 +52,13 @@ def test_busy_poll_recovers_and_processes_next_job(tmp_path, monkeypatch):
     real_claim = store.claim
     error = sqlite3.OperationalError('database is locked')
     error.sqlite_errorcode = sqlite3.SQLITE_BUSY
-    monkeypatch.setattr(store, 'claim', Mock(side_effect=[error, real_claim()]))
+    claim = Mock(side_effect=error)
+    monkeypatch.setattr(store, 'claim', claim)
     sleep = Mock()
     poll_once(store, sleep)
     sleep.assert_called_once_with(2)
+    assert store.get(job['id'])['status'] == 'queued'
+    claim.side_effect = real_claim
     poll_once(store, sleep)
     assert store.get(job['id'])['status'] == 'succeeded'
     sleep.assert_called_once()
