@@ -3,6 +3,10 @@ from flowpilot.usage import configured_rates
 from flowpilot.providers import configured_provider
 
 
+class WorkflowConfigurationError(ValueError):
+    pass
+
+
 class TriageResult(BaseModel):
     category: str = Field(pattern='^(billing|technical|general)$')
     summary: str = Field(min_length=1, max_length=500)
@@ -20,7 +24,10 @@ def classify_locally(text: str) -> TriageResult:
 
 
 def classify_with_model(text: str, provider, record_usage=None) -> TriageResult:
-    rates = configured_rates()
+    try:
+        rates = configured_rates()
+    except ValueError as exc:
+        raise WorkflowConfigurationError('Invalid model pricing configuration') from exc
     if record_usage is not None:
         record_usage(provider.model_label, None, None, None)
     response = provider.request(text)
@@ -33,7 +40,10 @@ def classify_with_model(text: str, provider, record_usage=None) -> TriageResult:
 
 
 def run_workflow(body: dict, record_usage=None) -> dict:
-    provider = configured_provider()
+    try:
+        provider = configured_provider()
+    except ValueError as exc:
+        raise WorkflowConfigurationError('Invalid provider configuration') from exc
     result = (classify_with_model(body['text'], provider, record_usage)
               if provider else classify_locally(body['text']))
     # The model cannot choose arbitrary functions or execute commands.

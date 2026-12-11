@@ -38,6 +38,9 @@ The dashboard uses the protected `GET /v1/overview` endpoint, which accepts an o
 - Idempotency keys prevent accidental duplicate job submission; conflicting requests return HTTP 409.
 - SQLite serializes short job claims. The worker releases the transaction before calling the model.
 - A 90-second lease lets another worker recover an abandoned job. Attempts are bounded to three with exponential retry delays. The delivery semantics are at least once, not exactly once.
+- Queue indexes exclude completed jobs from the queued lookup; existing databases receive the indexes on startup. Claim timestamps are read after acquiring the writer lock.
+- Temporary SQLite busy/locked errors during polling pause the worker for two seconds instead of stopping it. Other database errors remain visible; unfinished claims are recovered after their lease expires.
+- Provider configuration errors and non-retryable HTTP responses (such as 400, 401, 403 and 404) fail the job immediately. HTTP 408, 409, 425, 429 and 5xx, transport errors and invalid model output still use bounded retries. This policy is generic, not a provider-specific billing guarantee.
 - Model output is validated before a fixed mapping selects the destination queue. The model cannot execute arbitrary tools.
 
 ## Model providers
