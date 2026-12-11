@@ -16,6 +16,12 @@ class Store:
                 result TEXT, error TEXT
             )''')
 
+            # Partial indexes keep finished jobs out of the polling lookup.
+            db.execute("""CREATE INDEX IF NOT EXISTS idx_jobs_queued
+                ON jobs(available_at, id) WHERE status='queued' AND attempts < 3""")
+            db.execute("""CREATE INDEX IF NOT EXISTS idx_jobs_running
+                ON jobs(lease_until) WHERE status='running'""")
+
             db.execute('''CREATE TABLE IF NOT EXISTS llm_usage (
                 job_id TEXT NOT NULL, attempt INTEGER NOT NULL, model TEXT NOT NULL,
                 input_tokens INTEGER, output_tokens INTEGER, estimated_cost_nanos INTEGER,
@@ -107,10 +113,10 @@ class Store:
             return {'counts': counts, 'total': sum(counts.values()), 'jobs': jobs}
 
     def claim(self):
-        now = time.time()
         # Serialize the claim, not the external API request.
         with self.connection() as db:
             db.execute('BEGIN IMMEDIATE')
+            now = time.time()
             db.execute("UPDATE jobs SET status='failed', error='Worker lease expired', lease_until=NULL WHERE status='running' AND lease_until <= ? AND attempts >= 3", (now,))
             row = db.execute("""SELECT id FROM jobs WHERE attempts < 3 AND
                 ((status='queued' AND available_at <= ?) OR
@@ -120,8 +126,8 @@ class Store:
             db.execute("UPDATE jobs SET status='running', attempts=attempts+1, lease_until=?, error=NULL WHERE id=?", (now + 90, row['id']))
             return self.decode(db.execute('SELECT * FROM jobs WHERE id=?', (row['id'],)).fetchone())
 
-    def finish(self, job, result=None, error=None):
-        status = 'succeeded' if error is None else ('failed' if job['attempts'] >= 3 else 'queued')
+    def finish(self, job, result=None, error=None, *, retryable=True):
+        status = 'succeeded' if error is None else ('failed' if not retryable or job['attempts'] >= 3 else 'queued')
         delay = 2 ** job['attempts'] if status == 'queued' else 0
         with self.connection() as db:
             # A worker with an expired claim must not overwrite a newer attempt.
