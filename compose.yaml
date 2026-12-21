@@ -2,6 +2,8 @@ services:
   api:
     build: .
     environment:
+      FLOWPILOT_AUTH_MODE: ${FLOWPILOT_AUTH_MODE:-local}
+      FLOWPILOT_REGISTRATION_KEY: ${FLOWPILOT_REGISTRATION_KEY:-}
       FLOWPILOT_API_KEY: ${FLOWPILOT_API_KEY:-}
     ports:
       - "127.0.0.1:8000:8000"

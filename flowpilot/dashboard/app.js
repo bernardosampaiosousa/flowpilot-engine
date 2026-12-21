@@ -3,6 +3,8 @@
 const byId = id => document.getElementById(id);
 const states = ['queued', 'running', 'succeeded', 'failed'];
 let key = '';
+let token = '';
+let mode = null;
 let revision = 0;
 let pending = false;
 let rerun = false;
@@ -63,6 +65,7 @@ function render(data) {
 }
 
 async function refresh() {
+  if (mode === null || (mode === "accounts" && !token)) return;
   if (pending) { rerun = true; return; }
   pending = true;
   const current = revision;
@@ -70,7 +73,7 @@ async function refresh() {
   if (byId('filter').value) query.set('status', byId('filter').value);
   try {
     const request = path => fetch(path, {
-      headers: key ? {'X-API-Key': key} : {},
+      headers: token ? {Authorization: 'Bearer ' + token} : key ? {'X-API-Key': key} : {},
       cache: 'no-store',
       signal: AbortSignal.timeout(8000)
     });
@@ -81,7 +84,12 @@ async function refresh() {
     if (current !== revision) return;
     if ([overview, usage].some(item => item.status === 'fulfilled' && item.value.status === 401)) {
       clearData();
-      byId('notice').textContent = 'Enter a valid API key to view jobs.';
+      if (mode === 'accounts') {
+        showSession('', '');
+        byId('notice').textContent = 'Session expired. Please sign in again.';
+      } else {
+        byId('notice').textContent = 'Enter a valid API key to view jobs.';
+      }
       return;
     }
     if (overview.status !== 'fulfilled' || !overview.value.ok) throw new Error('Request failed');
@@ -106,6 +114,74 @@ async function refresh() {
   }
 }
 
+function showSession(nextToken, email) {
+  token = nextToken;
+  revision++;
+  clearData();
+  byId('account-access').hidden = Boolean(token);
+  byId('account-session').hidden = !token;
+  byId('account-email').textContent = email;
+}
+
+byId('account-access').addEventListener('submit', async event => {
+  event.preventDefault();
+  const email = byId('email').value.trim();
+  const password = byId('password').value;
+  byId('password').value = '';
+  byId('sign-in').disabled = true;
+  byId('notice').textContent = 'Signing in…';
+  try {
+    const response = await fetch('/auth/login', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({email, password}),
+      cache: 'no-store',
+      signal: AbortSignal.timeout(8000)
+    });
+    if (!response.ok) throw new Error('Sign-in failed');
+    const data = await response.json();
+    showSession(data.access_token, email);
+    void refresh();
+  } catch {
+    byId('notice').textContent = 'Unable to sign in. Check your credentials and try again.';
+  } finally {
+    byId('sign-in').disabled = false;
+  }
+});
+
+byId('sign-out').addEventListener('click', async () => {
+  const previous = token;
+  showSession('', '');
+  const signedOutRevision = revision;
+  byId('notice').textContent = 'Signed out.';
+  try {
+    const response = await fetch('/auth/logout', {
+      method: 'POST', headers: {Authorization: 'Bearer ' + previous},
+      cache: 'no-store', signal: AbortSignal.timeout(8000)
+    });
+    if (!response.ok) throw new Error('Logout failed');
+  } catch {
+    if (revision === signedOutRevision) {
+      byId('notice').textContent = 'Signed out locally. Server revocation could not be confirmed.';
+    }
+  }
+});
+
+async function initialize() {
+  try {
+    const response = await fetch('/v1/auth-mode', {cache: 'no-store', signal: AbortSignal.timeout(8000)});
+    if (!response.ok) throw new Error('Mode unavailable');
+    const config = await response.json();
+    mode = config.mode;
+    byId('shared-access').hidden = mode !== 'local' || !config.sharedKeyRequired;
+    byId('account-access').hidden = mode !== 'accounts';
+    if (mode === 'accounts') byId('notice').textContent = 'Sign in to view your jobs.';
+    else void refresh();
+  } catch {
+    byId('notice').textContent = 'Unable to load authentication settings. Reload to try again.';
+  }
+}
+
 byId('connect').addEventListener('click', () => {
   key = byId('key').value;
   byId('key').value = '';
@@ -119,5 +195,5 @@ byId('filter').addEventListener('change', () => {
   void refresh();
 });
 byId('refresh').addEventListener('click', () => void refresh());
-void refresh();
+void initialize();
 setInterval(() => { if (!document.hidden) void refresh(); }, 5000);

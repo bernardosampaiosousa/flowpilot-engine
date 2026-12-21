@@ -11,7 +11,13 @@
   <header><div class="shell brand"><strong>FlowPilot</strong><span>Operations / Queue</span><a href="/docs">API reference</a></div></header>
   <main class="shell">
     <div class="heading"><div><h1>Workflow operations</h1><p>Monitor submitted jobs and their current execution state.</p></div><button id="refresh" type="button">Refresh</button></div>
-    <div class="access"><label for="key">API key <span>(if configured)</span></label><input id="key" type="password" autocomplete="off" spellcheck="false"><button id="connect" type="button">Apply key</button></div>
+    <div id="shared-access" class="access" hidden><label for="key">API key <span>(if configured)</span></label><input id="key" type="password" autocomplete="off" spellcheck="false"><button id="connect" type="button">Apply key</button></div>
+    <form id="account-access" class="access" hidden>
+      <label for="email">Email</label><input id="email" type="email" autocomplete="username" required maxlength="254">
+      <label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required maxlength="128">
+      <button id="sign-in" type="submit">Sign in</button>
+    </form>
+    <div id="account-session" class="access" hidden><span id="account-email"></span><button id="sign-out" type="button">Sign out</button></div>
     <p id="notice" role="status" aria-live="polite">Loading queue…</p>
     <section class="metrics" aria-label="Queue statistics">
       <article><h2>Total jobs</h2><strong id="total">—</strong></article>

@@ -58,6 +58,67 @@ jobs:
           else:
               raise SystemExit("Worker did not finish")
           PY
+      - name: Check account mode and shared worker
+        env:
+          FLOWPILOT_AUTH_MODE: accounts
+          FLOWPILOT_REGISTRATION_KEY: synthetic-registration-key-ci-only
+        run: |
+          docker compose up -d --no-build --force-recreate api
+          python - <<'PY'
+          import json
+          import os
+          import time
+          from urllib.error import HTTPError
+          from urllib.request import Request, urlopen
+
+          def request(path, payload=None, headers=None):
+              req = Request("http://localhost:8000" + path,
+                            data=None if payload is None else json.dumps(payload).encode(),
+                            headers={"Content-Type": "application/json", **(headers or {})})
+              try:
+                  with urlopen(req, timeout=3) as res:
+                      return res.status, json.load(res)
+              except HTTPError as exc:
+                  return exc.code, None
+
+          for _ in range(30):
+              try:
+                  if request("/v1/auth-mode")[1] == {"mode": "accounts", "sharedKeyRequired": False}:
+                      break
+              except OSError:
+                  pass
+              time.sleep(1)
+          else:
+              raise SystemExit("Accounts API not ready")
+
+          def account(email):
+              credentials = {"email": email, "password": "synthetic-test-password"}
+              assert request("/auth/register", credentials, {
+                  "X-Registration-Key": os.environ["FLOWPILOT_REGISTRATION_KEY"]
+              })[0] == 201
+              status, data = request("/auth/login", credentials)
+              assert status == 200
+              return {"Authorization": "Bearer " + data["access_token"]}
+
+          alice = account("alice@example.com")
+          bob = account("bob@example.com")
+          assert request("/v1/overview", headers=alice)[1]["total"] == 0
+          assert request("/v1/overview", headers=bob)[1]["total"] == 0
+          status, job = request("/jobs", {"text": "refund please"}, {
+              **alice, "Idempotency-Key": "ci-account-ticket"
+          })
+          assert status == 202
+          assert request("/jobs/" + job["id"], headers=bob)[0] == 404
+          for _ in range(30):
+              status, data = request("/jobs/" + job["id"], headers=alice)
+              if status == 200 and data["status"] == "succeeded":
+                  assert data["result"]["queue"] == "finance"
+                  assert request("/v1/overview", headers=bob)[1]["total"] == 0
+                  break
+              time.sleep(1)
+          else:
+              raise SystemExit("Account job not processed")
+          PY
       - if: always()
         run: docker compose logs
       - if: always()
